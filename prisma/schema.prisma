@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ───────────────────────────────────────────────
+
+enum UserRole {
+  admin
+  editor
+  reader
+}
+
+enum UserStatus {
+  active
+  inactive
+}
+
+enum FileType {
+  pdf
+  doc
+  xls
+  ppt
+  image
+  folder
+}
+
+enum ActivityAction {
+  uploaded
+  edited
+  deleted
+  created
+  moved
+  renamed
+}
+
+enum ActivityTargetType {
+  document
+  folder
+  group
+}
+
+// ─── User ────────────────────────────────────────────────
+
+model User {
+  id                 String     @id @default(uuid())
+  name               String
+  email              String     @unique
+  password           String
+  role               UserRole   @default(reader)
+  status             UserStatus @default(active)
+  mustChangePassword Boolean    @default(true)
+  avatar             String?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  documents        Document[]
+  documentVersions DocumentVersion[]
+  activities       Activity[]
+  notifications    Notification[]
+  groupMemberships GroupMember[]
+}
+
+// ─── Group ───────────────────────────────────────────────
+
+model Group {
+  id          String   @id @default(uuid())
+  name        String
+  description String   @default("")
+  color       String   @default("#6366f1")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  folders       Folder[]
+  documents     Document[]
+  members       GroupMember[]
+  activities    Activity[]
+  notifications Notification[]
+}
+
+// ─── GroupMember (join table) ────────────────────────────
+
+model GroupMember {
+  id      String   @id @default(uuid())
+  userId  String
+  groupId String
+  role    UserRole @default(reader)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, groupId])
+}
+
+// ─── Folder ──────────────────────────────────────────────
+
+model Folder {
+  id        String   @id @default(uuid())
+  name      String
+  groupId   String
+  parentId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  parent   Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children Folder[] @relation("FolderTree")
+
+  documents Document[]
+}
+
+// ─── Document ────────────────────────────────────────────
+
+model Document {
+  id             String   @id @default(uuid())
+  name           String
+  type           FileType
+  size           Int
+  currentVersion Int      @default(1)
+  groupId        String
+  folderId       String?
+  uploadedById   String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  group      Group              @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  folder     Folder?            @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  uploadedBy User               @relation(fields: [uploadedById], references: [id])
+  versions   DocumentVersion[]
+}
+
+// ─── DocumentVersion ─────────────────────────────────────
+
+model DocumentVersion {
+  id            String   @id @default(uuid())
+  versionNumber Int
+  size          Int
+  filePath      String
+  documentId    String
+  uploadedById  String
+  createdAt     DateTime @default(now())
+
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  uploadedBy User     @relation(fields: [uploadedById], references: [id])
+}
+
+// ─── Activity ────────────────────────────────────────────
+
+model Activity {
+  id         String             @id @default(uuid())
+  action     ActivityAction
+  targetType ActivityTargetType
+  targetName String
+  userId     String
+  groupId    String
+  createdAt  DateTime           @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+}
+
+// ─── SiteConfig (singleton) ─────────────────────────────
+
+model SiteConfig {
+  id             String  @id @default("default")
+  siteName       String  @default("Compass Point")
+  logoPath       String?
+  primaryColor   String  @default("#4F46E5")
+  accentColor    String  @default("#F59E0B")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// ─── Notification ────────────────────────────────────────
+
+model Notification {
+  id        String   @id @default(uuid())
+  message   String
+  read      Boolean  @default(false)
+  userId    String
+  groupId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+}
